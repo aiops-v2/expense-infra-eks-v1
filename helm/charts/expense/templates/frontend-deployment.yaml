@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  labels:
+    {{- include "expense.labels" (dict "name" "frontend" "ctx" $) | nindent 4 }}
+spec:
+  replicas: {{ .Values.frontend.replicas }}
+  selector:
+    matchLabels:
+      {{- include "expense.selectorLabels" (dict "name" "frontend") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "expense.labels" (dict "name" "frontend" "ctx" $) | nindent 8 }}
+      annotations:
+        # subPath mounts never update in place: a config change must roll the pods.
+        checksum/nginx-config: {{ include (print $.Template.BasePath "/frontend-configmap.yaml") . | sha256sum }}
+    spec:
+      {{- include "expense.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: frontend
+          image: {{ include "expense.image" (dict "name" "frontend" "ctx" $) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          env:
+            # The image renders /etc/nginx/templates/*.template into conf.d/ at
+            # start. The ConfigMap file below is read-only, so that write would
+            # fail and the container would exit: point the renderer at a
+            # directory that does not exist, which turns it off.
+            - name: NGINX_ENVSUBST_TEMPLATE_DIR
+              value: /nonexistent
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            {{- toYaml .Values.frontend.resources | nindent 12 }}
+          volumeMounts:
+            - name: nginx-config
+              mountPath: {{ .Values.frontend.nginx.confPath }}
+              subPath: default.conf
+              readOnly: true
+      volumes:
+        - name: nginx-config
+          configMap:
+            name: frontend-nginx

@@ -1,0 +1,15 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+terraform.tfvars
+*.auto.tfvars
+.terraform.tfstate.lock.info
+helm/generated/
+scripts/secrets.env
+tests/.rendered/
+tests/rules/.rendered/
+drills/*/.pod
+drills/*/.node

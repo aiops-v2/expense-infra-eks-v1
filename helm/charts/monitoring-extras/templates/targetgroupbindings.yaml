@@ -1,0 +1,24 @@
+{{- /*
+One TargetGroupBinding per monitoring tool. The AWS Load Balancer Controller
+watches the Service's EndpointSlices and keeps the pod IPs registered in the
+Terraform-owned target group. Deleting the binding deregisters the targets.
+*/ -}}
+{{- range $tool := list "grafana" "prometheus" "alertmanager" }}
+{{- $b := index $.Values.bindings $tool }}
+---
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata:
+  name: {{ $tool }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ $tool }}
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
+    app.kubernetes.io/part-of: monitoring
+spec:
+  serviceRef:
+    name: {{ $b.service }}
+    port: {{ $b.port }}
+  targetGroupARN: {{ required (printf "targetGroupArns.%s is required (run scripts/generate-values.sh)" $tool) (index $.Values.targetGroupArns $tool) | quote }}
+  targetType: ip
+{{- end }}

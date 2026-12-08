@@ -1,0 +1,90 @@
+# promtool test rules tests/rules/expense-rules.test.yaml
+# The rule file is rendered from the chart by scripts/check-static.sh (it is
+# templated: the error budget comes from .Values.slo.target = 0.995).
+rule_files:
+  - .rendered/expense-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # ---------------------------------------------------------------- OOMKilled
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_last_terminated_reason{job="kube-state-metrics", namespace="expense", pod="backend-abc", container="backend", reason="OOMKilled"}'
+        values: '1x30'
+      # The container restarts once at minute 6.
+      - series: 'kube_pod_container_status_restarts_total{job="kube-state-metrics", namespace="expense", pod="backend-abc", container="backend"}'
+        values: '0x5 1x24'
+    alert_rule_test:
+      - eval_time: 3m # last reason is OOMKilled, but no restart in the window yet
+        alertname: ExpensePodOOMKilled
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: ExpensePodOOMKilled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: kube-state-metrics
+              namespace: expense
+              pod: backend-abc
+              container: backend
+              reason: OOMKilled
+            exp_annotations:
+              summary: "expense/backend-abc container backend was OOMKilled"
+              description: "Container backend in expense/backend-abc hit its memory limit and was killed in the last 10 minutes. Raise the limit or find the leak."
+      - eval_time: 25m # restart is older than 10 minutes: resolved
+        alertname: ExpensePodOOMKilled
+        exp_alerts: []
+
+  # ---------------------------------------------------------------- SLO burn: 10 % errors
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="backend", namespace="expense", pod="backend-abc", route="/api/expenses", method="GET", status_code="200"}'
+        values: '0+90x120'
+      - series: 'http_requests_total{job="backend", namespace="expense", pod="backend-abc", route="/api/expenses", method="GET", status_code="500"}'
+        values: '0+10x120'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SLOBurnRateFast
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "Backend is burning its error budget fast (14.4x)"
+              description: "The backend 5xx ratio over both 1 h and 5 m is above 14.4 times the error budget. At this rate the 30-day budget is gone in about 2 days."
+      - eval_time: 70m
+        alertname: SLOBurnRateSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "Backend is burning its error budget (6x)"
+              description: "The backend 5xx ratio over both 6 h and 30 m is above 6 times the error budget. At this rate the 30-day budget is gone in about 5 days."
+
+  # ---------------------------------------------------------------- SLO burn: 0.1 % errors (inside budget)
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="backend", namespace="expense", pod="backend-abc", route="/api/expenses", method="GET", status_code="200"}'
+        values: '0+999x120'
+      - series: 'http_requests_total{job="backend", namespace="expense", pod="backend-abc", route="/api/expenses", method="GET", status_code="500"}'
+        values: '0+1x120'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SLOBurnRateFast
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: SLOBurnRateSlow
+        exp_alerts: []
+
+  # ---------------------------------------------------------------- SLO burn: errors only in the last 5 minutes
+  # The short window alone is not enough: the 1 h window must agree.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="backend", namespace="expense", pod="backend-abc", route="/api/expenses", method="GET", status_code="200"}'
+        values: '0+100x65 6600+90x10'
+      - series: 'http_requests_total{job="backend", namespace="expense", pod="backend-abc", route="/api/expenses", method="GET", status_code="500"}'
+        values: '0x65 0+10x10'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SLOBurnRateFast
+        exp_alerts: []

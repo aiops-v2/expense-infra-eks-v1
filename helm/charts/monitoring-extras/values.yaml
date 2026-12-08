@@ -1,0 +1,20 @@
+# Target group ARNs come from helm/generated/tgb.yaml (scripts/generate-values.sh).
+targetGroupArns:
+  grafana: ""
+  prometheus: ""
+  alertmanager: ""
+
+# Service name and Service port each target group is bound to. Confirmed with
+# `helm template` of the pinned kube-prometheus-stack chart:
+#   grafana          port 80 (http-web) -> container 3000
+#   kps-prometheus   port 9090 (http-web)
+#   kps-alertmanager port 9093 (http-web)
+# The target group receives podIP:containerPort, so the containerPort must match
+# the Terraform route port (3000 / 9090 / 9093).
+bindings:
+  grafana: { service: grafana, port: 80 }
+  prometheus: { service: kps-prometheus, port: 9090 }
+  alertmanager: { service: kps-alertmanager, port: 9093 }
+
+dashboards:
+  folder: Expense App

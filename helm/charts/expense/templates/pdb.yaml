@@ -1,0 +1,16 @@
+{{- if .Values.pdb.enabled }}
+{{- range $name := list "backend" "frontend" }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "expense.labels" (dict "name" $name "ctx" $) | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "expense.selectorLabels" (dict "name" $name) | nindent 6 }}
+{{- end }}
+{{- end }}

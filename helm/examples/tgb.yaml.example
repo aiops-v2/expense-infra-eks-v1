@@ -1,0 +1,6 @@
+# Example of helm/generated/tgb.yaml (written by scripts/generate-values.sh).
+targetGroupArns:
+  frontend: arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/expense-frontend/0123456789abcdef
+  grafana: arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/expense-grafana/0123456789abcdef
+  prometheus: arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/expense-prometheus/0123456789abcdef
+  alertmanager: arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/expense-alertmanager/0123456789abcdef

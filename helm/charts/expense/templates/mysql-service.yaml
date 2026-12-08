@@ -1,0 +1,16 @@
+# Headless: gives mysql-0 a stable DNS name for the StatefulSet. The backend
+# connects to "mysql", which resolves straight to the pod IP.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  labels:
+    {{- include "expense.labels" (dict "name" "mysql" "ctx" $) | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "expense.selectorLabels" (dict "name" "mysql") | nindent 4 }}
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: mysql

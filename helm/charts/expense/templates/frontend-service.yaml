@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  labels:
+    {{- include "expense.labels" (dict "name" "frontend" "ctx" $) | nindent 4 }}
+spec:
+  selector:
+    {{- include "expense.selectorLabels" (dict "name" "frontend") | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

@@ -1,0 +1,11 @@
+expense {{ .Chart.AppVersion }} installed in namespace {{ .Release.Namespace }}.
+
+App: https://expense.<domain>   (on the workstation: https://expense.$DOMAIN)
+The site answers 503 until both frontend pods are healthy in the target group.
+
+Check:
+  kubectl -n {{ .Release.Namespace }} get pods,pvc,svc,targetgroupbinding
+  aws elbv2 describe-target-health --target-group-arn {{ include "expense.targetGroupArn" . }} --query 'TargetHealthDescriptions[].[Target.Id,TargetHealth.State]' --output table
+
+First install: mysql-0 initialises the schema on its empty volume (about 1 minute);
+the backend stays 0/1 Ready until MySQL answers.

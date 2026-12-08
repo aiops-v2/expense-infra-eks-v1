@@ -1,0 +1,16 @@
+# The Load Balancer Controller registers the frontend pod IPs (port 80) in the
+# Terraform-owned target group and keeps them in sync with the Service's
+# EndpointSlices. No networking: block: Terraform owns the SG rules (alb.tf).
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata:
+  name: frontend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "expense.labels" (dict "name" "frontend" "ctx" $) | nindent 4 }}
+spec:
+  serviceRef:
+    name: frontend
+    port: 80
+  targetGroupARN: {{ include "expense.targetGroupArn" . }}
+  targetType: ip

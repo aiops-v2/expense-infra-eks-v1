@@ -1,0 +1,6 @@
+apiVersion: v2
+name: expense
+description: The 3-tier expense app (MySQL, backend, frontend) with the frontend attached to the Terraform-owned ALB target group. No monitoring objects yet.
+type: application
+version: 0.1.0
+appVersion: "eks-1.0.0"

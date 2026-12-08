@@ -1,0 +1,5 @@
+# Example of helm/generated/images.yaml (written by scripts/generate-values.sh).
+images:
+  frontend: { repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com/expense-frontend, tag: session-01 }
+  backend: { repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com/expense-backend, tag: session-01 }
+  mysql: { repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com/expense-mysql, tag: session-01 }

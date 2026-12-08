@@ -1,0 +1,9 @@
+# Example of helm/generated/common.yaml (written by scripts/generate-values.sh).
+global:
+  domain: example.com
+  clusterName: expense-eks
+  urls:
+    app: https://expense.example.com
+    grafana: https://grafana.example.com
+    prometheus: https://prometheus.example.com
+    alertmanager: https://alertmanager.example.com

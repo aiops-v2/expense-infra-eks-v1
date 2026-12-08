@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  labels:
+    {{- include "expense.labels" (dict "name" "backend" "ctx" $) | nindent 4 }}
+spec:
+  replicas: {{ .Values.backend.replicas }}
+  selector:
+    matchLabels:
+      {{- include "expense.selectorLabels" (dict "name" "backend") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "expense.labels" (dict "name" "backend" "ctx" $) | nindent 8 }}
+    spec:
+      {{- include "expense.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: backend
+          image: {{ include "expense.image" (dict "name" "backend" "ctx" $) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.backend.port }}
+            - name: metrics
+              containerPort: {{ .Values.backend.metricsPort }}
+          env:
+            - name: PORT
+              value: {{ .Values.backend.port | quote }}
+            - name: METRICS_PORT
+              value: {{ .Values.backend.metricsPort | quote }}
+            - name: APP_REF
+              value: {{ .Values.images.backend.tag | quote }}
+            {{- range $name, $value := .Values.backend.env }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- range $name, $key := .Values.backend.secretEnv }}
+            - name: {{ $name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.existingSecret }}
+                  key: {{ $key }}
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.backend.health.readiness }}
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.backend.health.liveness }}
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 3
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}

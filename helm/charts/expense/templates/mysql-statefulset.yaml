@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql
+  labels:
+    {{- include "expense.labels" (dict "name" "mysql" "ctx" $) | nindent 4 }}
+spec:
+  serviceName: mysql
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "expense.selectorLabels" (dict "name" "mysql") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "expense.labels" (dict "name" "mysql" "ctx" $) | nindent 8 }}
+    spec:
+      {{- include "expense.imagePullSecrets" . | nindent 6 }}
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: mysql
+          image: {{ include "expense.image" (dict "name" "mysql" "ctx" $) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          ports:
+            - name: mysql
+              containerPort: 3306
+          env:
+            {{- range .Values.mysql.secretEnv }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.existingSecret }}
+                  key: {{ . }}
+            {{- end }}
+          # Ready only when the real server answers over TCP: during first-start
+          # initialisation the image runs a socket-only server, so this stays
+          # false until the schema is in place. Password via MYSQL_PWD, not argv.
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "MYSQL_PWD=\"$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.mysql.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+  # helm uninstall does NOT delete this PVC (data-mysql-0); see README.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          {{- include "expense.labels" (dict "name" "mysql" "ctx" $) | nindent 10 }}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: {{ .Values.mysql.storageClass }}
+        resources:
+          requests:
+            storage: {{ .Values.mysql.storage }}
