@@ -60,3 +60,26 @@ targetGroupArn: ""
 
 pdb:
   enabled: true                   # minAvailable 1 for backend and frontend
+
+# ---- Monitoring (eks-v1.2 part 3). Both switches default to false, so a
+# release installed without them renders exactly the same objects as before.
+
+exporters:
+  enabled: false                          # mysqld-exporter + nginx-exporter sidecars, metrics ports on the Services
+  mysqldExporter: {repository: prom/mysqld-exporter, tag: "v0.21.0"}
+  nginxExporter:  {repository: nginx/nginx-prometheus-exporter, tag: "1.5.4"}
+  # Created by kubectl, key .my.cnf (user exporter, host=127.0.0.1). The chart
+  # does NOT create the MySQL user: see README "Exporters".
+  mysqlCnfSecret: mysql-exporter-cnf
+  resources:
+    requests: {cpu: 10m, memory: 16Mi}
+    limits: {memory: 64Mi}
+
+monitoring:
+  enabled: false                          # ServiceMonitors + PrometheusRule; needs the kps CRDs
+  releaseLabel: kps                       # Prometheus only selects objects with release: kps
+  interval: 15s
+  slo:
+    availability: 0.995
+    latency: 0.99
+    latencyThresholdSeconds: "0.5"        # must match a histogram bucket (le) of the backend

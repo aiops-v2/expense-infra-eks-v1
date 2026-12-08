@@ -45,6 +45,18 @@ spec:
               mountPath: {{ .Values.frontend.nginx.confPath }}
               subPath: default.conf
               readOnly: true
+        {{- if .Values.exporters.enabled }}
+        - name: nginx-exporter
+          image: "{{ .Values.exporters.nginxExporter.repository }}:{{ .Values.exporters.nginxExporter.tag }}"
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          args:
+            - --nginx.scrape-uri=http://127.0.0.1:8081/stub_status
+          ports:
+            - name: metrics
+              containerPort: 9113
+          resources:
+            {{- toYaml .Values.exporters.resources | nindent 12 }}
+        {{- end }}
       volumes:
         - name: nginx-config
           configMap:

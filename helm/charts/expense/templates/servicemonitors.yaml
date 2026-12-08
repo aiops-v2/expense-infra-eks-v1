@@ -1,0 +1,34 @@
+{{- if .Values.monitoring.enabled }}
+{{- /*
+Chain of label matches, each of which can break with no error:
+Prometheus (serviceMonitorSelector release=kps) -> ServiceMonitor (selector +
+port NAME "metrics") -> Service (selector) -> EndpointSlice -> pods.
+The resulting job label is the Service name: backend, frontend, mysql.
+frontend and mysql have a metrics port only with exporters.enabled.
+*/ -}}
+{{- $names := list "backend" }}
+{{- if .Values.exporters.enabled }}
+{{- $names = list "backend" "frontend" "mysql" }}
+{{- end }}
+{{- range $name := $names }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "expense.labels" (dict "name" $name "ctx" $) | nindent 4 }}
+    release: {{ $.Values.monitoring.releaseLabel }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+  namespaceSelector:
+    matchNames: [{{ $.Release.Namespace }}]
+  endpoints:
+    - port: metrics # Service port NAME, not number
+      path: /metrics
+      interval: {{ $.Values.monitoring.interval }}
+{{- end }}
+{{- end }}

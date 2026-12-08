@@ -1,0 +1,36 @@
+{{- if .Values.monitoring.enabled }}
+{{- /*
+rules/expense-rules.yaml is read with .Files.Get, so it is never run through
+the template engine: {{ $labels.x }} / {{ $value }} reach Prometheus literally.
+Only the three __PLACEHOLDERS__ are replaced here.
+*/ -}}
+{{- $slo := .Values.monitoring.slo }}
+{{- $raw := .Files.Get "rules/expense-rules.yaml"
+    | replace "__SLO_AVAILABILITY__" (toString $slo.availability)
+    | replace "__SLO_LATENCY__" (toString $slo.latency)
+    | replace "__LATENCY_LE__" (toString $slo.latencyThresholdSeconds) }}
+{{- $doc := fromYaml $raw }}
+{{- /* These alerts need the exporter sidecars. */ -}}
+{{- $needExporters := list "MySQLDown" "NginxDown" }}
+{{- $groups := list }}
+{{- range $g := $doc.groups }}
+{{- $rules := list }}
+{{- range $r := $g.rules }}
+{{- if or $.Values.exporters.enabled (not (has (default "" $r.alert) $needExporters)) }}
+{{- $rules = append $rules $r }}
+{{- end }}
+{{- end }}
+{{- $groups = append $groups (set $g "rules" $rules) }}
+{{- end }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: expense-rules
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "expense.labels" (dict "name" "expense" "ctx" $) | nindent 4 }}
+    release: {{ .Values.monitoring.releaseLabel }}
+spec:
+  groups:
+    {{- toYaml $groups | nindent 4 }}
+{{- end }}

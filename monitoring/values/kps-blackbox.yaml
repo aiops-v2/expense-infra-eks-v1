@@ -1,0 +1,10 @@
+# Extra kube-prometheus-stack values for step 8 (after blackbox-exporter exists):
+#   helm upgrade kps ... -f monitoring/values/kps.yaml -f monitoring/values/kps-blackbox.yaml
+# The Secret additional-scrape-configs (key blackbox-jobs.yaml) is created from
+# monitoring/scrape/blackbox-jobs.yaml.tpl with envsubst '$DOMAIN'.
+prometheus:
+  prometheusSpec:
+    additionalScrapeConfigsSecret:
+      enabled: true
+      name: additional-scrape-configs
+      key: blackbox-jobs.yaml

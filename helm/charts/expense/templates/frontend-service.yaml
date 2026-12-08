@@ -11,3 +11,8 @@ spec:
     - name: http
       port: 80
       targetPort: http
+    {{- if .Values.exporters.enabled }}
+    - name: metrics
+      port: 9113
+      targetPort: metrics
+    {{- end }}

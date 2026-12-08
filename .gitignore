@@ -13,3 +13,6 @@ tests/.rendered/
 tests/rules/.rendered/
 drills/*/.pod
 drills/*/.node
+
+# promtool input extracted from helm template (monitoring/tests/expense-rules-test.yml)
+monitoring/tests/rendered/

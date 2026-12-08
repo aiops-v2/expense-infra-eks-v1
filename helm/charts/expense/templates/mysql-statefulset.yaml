@@ -46,6 +46,33 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/mysql
+        {{- if .Values.exporters.enabled }}
+        # host=127.0.0.1 in .my.cnf forces TCP over loopback: "localhost" would
+        # make the client look for a unix socket the sidecar doesn't have.
+        - name: mysqld-exporter
+          image: "{{ .Values.exporters.mysqldExporter.repository }}:{{ .Values.exporters.mysqldExporter.tag }}"
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          args:
+            - --config.my-cnf=/etc/mysqld-exporter/.my.cnf
+          ports:
+            - name: metrics
+              containerPort: 9104
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.exporters.resources | nindent 12 }}
+          volumeMounts:
+            - name: exporter-cnf
+              mountPath: /etc/mysqld-exporter
+              readOnly: true
+      volumes:
+        - name: exporter-cnf
+          secret:
+            secretName: {{ .Values.exporters.mysqlCnfSecret }}
+        {{- end }}
   # helm uninstall does NOT delete this PVC (data-mysql-0); see README.
   volumeClaimTemplates:
     - metadata:

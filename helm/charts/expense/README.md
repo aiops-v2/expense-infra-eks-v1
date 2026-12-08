@@ -2,8 +2,9 @@
 
 The 3-tier expense app (MySQL, backend, frontend) on the EKS cluster from `infra-spec-eks-v1.1/1.2`, with the
 frontend attached to the Terraform-owned ALB target group through a `TargetGroupBinding`.
-**No monitoring objects** yet (no ServiceMonitor, PrometheusRule, exporter sidecars); the backend's `metrics`
-port is exposed so they can be added later without renaming anything.
+By default it installs **no monitoring objects**; the backend's `metrics` port is always exposed. Exporter
+sidecars, ServiceMonitors and the PrometheusRule come with two switches, both off by default: see
+[Exporters and monitoring](#exporters-and-monitoring-off-by-default).
 
 | Object | Name | Notes |
 | --- | --- | --- |
@@ -105,6 +106,62 @@ install (new users, empty schema). Keeping it means the next install reuses the 
 
 Do all of this before `terraform destroy`.
 
+## Exporters and monitoring (off by default)
+
+Two switches, both `false` by default, so a release installed without them renders exactly the objects above:
+
+| Switch | Adds | Needs first |
+| --- | --- | --- |
+| `exporters.enabled` | `mysqld-exporter` sidecar in `mysql-0` (port `metrics` 9104), `nginx-exporter` sidecar in each frontend pod (port `metrics` 9113, reads `stub_status` on `127.0.0.1:8081`), the `metrics` ports on Services `mysql` and `frontend` | MySQL user `exporter` and Secret `mysql-exporter-cnf` (below) |
+| `monitoring.enabled` | ServiceMonitor `backend` (and `frontend`, `mysql` when exporters are on), PrometheusRule `expense-rules`, all labelled `release: kps` | kube-prometheus-stack installed (its CRDs) |
+
+With `monitoring.enabled` and exporters off, only the backend ServiceMonitor renders, and `MySQLDown` / `NginxDown`
+are left out of the rules (NOTES says so), so monitoring can be turned on in two steps.
+
+### Exporters: the MySQL user and the `.my.cnf` Secret
+
+The chart does **not** create the MySQL `exporter` user: `data-mysql-0` is already initialised, so the image's
+init scripts won't run again. Create it once (the password must not contain `'` or `\`):
+
+```bash
+EXPORTER_PASSWORD="$(openssl rand -hex 16)"
+kubectl -n expense exec -i mysql-0 -c mysql -- sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot' <<EOF
+CREATE USER IF NOT EXISTS 'exporter'@'127.0.0.1' IDENTIFIED BY '${EXPORTER_PASSWORD}' WITH MAX_USER_CONNECTIONS 3;
+GRANT PROCESS, REPLICATION CLIENT, SELECT ON *.* TO 'exporter'@'127.0.0.1';
+EOF
+
+kubectl -n expense create secret generic mysql-exporter-cnf --from-file=.my.cnf=/dev/stdin <<EOF
+[client]
+user=exporter
+password=${EXPORTER_PASSWORD}
+host=127.0.0.1
+port=3306
+EOF
+unset EXPORTER_PASSWORD
+```
+
+`host=127.0.0.1` (not `localhost`): the sidecar shares the pod's network, so it reaches MySQL over TCP on
+loopback. `localhost` would make the client look for a unix socket the sidecar doesn't have. The user is
+`'exporter'@'127.0.0.1'` for the same reason.
+
+### Turn them on
+
+```bash
+helm upgrade expense helm/charts/expense -n expense --reuse-values --set exporters.enabled=true
+helm upgrade expense helm/charts/expense -n expense --reuse-values --set monitoring.enabled=true
+```
+
+Check in Prometheus → Status → Targets: `serviceMonitor/expense/backend/0`, `.../frontend/0`, `.../mysql/0` up.
+
+| Value | Default | Used in |
+| --- | --- | --- |
+| `monitoring.slo.availability` | `0.995` | `slo:availability:objective` |
+| `monitoring.slo.latency` | `0.99` | `slo:latency:objective` |
+| `monitoring.slo.latencyThresholdSeconds` | `"0.5"` | `le="0.5"` in the latency SLI; must be one of the backend's histogram buckets (0.01 ... 0.5, 1, 2, 5) |
+
+The rules live in [rules/expense-rules.yaml](rules/expense-rules.yaml), read with `.Files.Get` (not templated), so
+`{{ $labels.pod }}` reaches Prometheus as is. Unit tests: `monitoring/tests/expense-rules-test.yml`.
+
 ## Troubleshooting
 
 | Symptom | Cause | Command |
@@ -120,6 +177,10 @@ Do all of this before `terraform destroy`.
 | Frontend `CrashLoopBackOff`, log mentions `default.conf` | The image's template rendering tried to write over the ConfigMap file | check `NGINX_ENVSUBST_TEMPLATE_DIR` in the frontend Deployment |
 | Targets `unhealthy` "Request timed out" | Node SG missing port 80 from the ALB SG | Terraform `alb.tf` node SG rules |
 | Site loads, `/api` returns 502 | nginx can't reach `backend` (backend not Ready, wrong port in the ConfigMap) | `kubectl -n expense get endpointslices` |
+| `helm upgrade ... monitoring.enabled=true`: `no matches for kind "ServiceMonitor"` | kube-prometheus-stack (its CRDs) not installed yet | `kubectl get crd servicemonitors.monitoring.coreos.com` |
+| ServiceMonitor exists, no target in Prometheus | Label `release: kps` missing/different, or the Service has no port named `metrics` | `kubectl -n expense get servicemonitor -o yaml`, `kubectl -n expense get svc -o wide` |
+| `mysql-0` 1/2, `mysqld-exporter` not Ready | Secret `mysql-exporter-cnf` missing, or `Access denied for user 'exporter'` | `kubectl -n expense logs mysql-0 -c mysqld-exporter` |
+| `MySQLDown` fires although MySQL works | `mysql_up` is 0: exporter user/password/host in `.my.cnf` wrong | same as above |
 
 ## Static checks
 
